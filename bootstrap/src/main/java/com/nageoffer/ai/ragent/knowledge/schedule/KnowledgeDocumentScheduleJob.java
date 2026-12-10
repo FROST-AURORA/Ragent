@@ -60,17 +60,18 @@ public class KnowledgeDocumentScheduleJob {
         }
     }
 
+    // 扫描到期任务
     @Scheduled(fixedDelayString = "${rag.knowledge.schedule.scan-delay-ms:10000}")
     public void scan() {
         Date now = new Date();
         List<KnowledgeDocumentScheduleDO> schedules = scheduleMapper.selectList(
                 new LambdaQueryWrapper<KnowledgeDocumentScheduleDO>()
-                        .eq(KnowledgeDocumentScheduleDO::getEnabled, 1)
+                        .eq(KnowledgeDocumentScheduleDO::getEnabled, 1) // enabled = 1
                         .and(wrapper -> wrapper.isNull(KnowledgeDocumentScheduleDO::getNextRunTime)
-                                .or()
+                                .or() // nextRunTime 为空首次执行 或 小于等于 now 时间，
                                 .le(KnowledgeDocumentScheduleDO::getNextRunTime, now))
                         .and(wrapper -> wrapper.isNull(KnowledgeDocumentScheduleDO::getLockUntil)
-                                .or()
+                                .or() // lockUntil 为空锁不存在 或 小于 now 时间锁已过期，
                                 .lt(KnowledgeDocumentScheduleDO::getLockUntil, now))
                         .orderByAsc(KnowledgeDocumentScheduleDO::getNextRunTime)
                         .last("LIMIT " + Math.max(scheduleProperties.getBatchSize(), 1))

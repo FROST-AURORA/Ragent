@@ -63,7 +63,7 @@ public class DeduplicationPostProcessor implements SearchResultPostProcessor {
 
         // 按通道优先级排序（优先级高的通道结果优先保留）
         results.stream()
-                .sorted((r1, r2) -> Integer.compare(
+                .sorted((r1, r2) -> Integer.compare( // 从小到大排序
                         getChannelPriority(r1.getChannelType()),
                         getChannelPriority(r2.getChannelType())
                 ))

@@ -71,6 +71,7 @@ public abstract class AbstractParallelRetriever<T> {
                             () -> createRetrievalTask(question, target, topK),
                             executor
                     );
+                    // target是意图节点，future是意图节点的检索任务
                     return new RetrievalFuture<>(target, future);
                 })
                 .toList();

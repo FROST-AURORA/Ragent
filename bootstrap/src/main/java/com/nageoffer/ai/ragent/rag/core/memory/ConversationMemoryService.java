@@ -51,7 +51,6 @@ public interface ConversationMemoryService {
      * <p>
      * 适用于需要同时获取历史和追加消息的场景，避免重复调用 load() 和 append()
      * </p>
-     *
      * @param conversationId 对话ID
      * @param userId         用户ID
      * @param message        要追加的消息

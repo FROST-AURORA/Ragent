@@ -56,7 +56,7 @@ public class IntentParallelRetriever extends AbstractParallelRetriever<IntentPar
         List<IntentTask> intentTasks = targets.stream()
                 .map(nodeScore -> new IntentTask(
                         nodeScore,
-                        resolveIntentTopK(nodeScore, fallbackTopK, topKMultiplier)
+                        resolveIntentTopK(nodeScore, fallbackTopK, topKMultiplier) // 计算单个意图节点检索 TopK
                 ))
                 .toList();
         return super.executeParallelRetrieval(question, intentTasks, fallbackTopK);

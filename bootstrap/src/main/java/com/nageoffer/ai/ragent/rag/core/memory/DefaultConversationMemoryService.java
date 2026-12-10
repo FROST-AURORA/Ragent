@@ -109,6 +109,7 @@ public class DefaultConversationMemoryService implements ConversationMemoryServi
             return null;
         }
         String messageId = memoryStore.append(conversationId, userId, message);
+        // 触发一次增量合并式摘要
         summaryService.compressIfNeeded(conversationId, userId, message);
         return messageId;
     }

@@ -131,21 +131,24 @@ ai:
         chat: /v1/chat/completions
         embedding: /v1/embeddings
 
+  # ====== 熔断策略 ======
   selection:
-    failure-threshold: 2
-    open-duration-ms: 30000
+    failure-threshold: 2                        # 连续失败 2 次触发熔断
+    open-duration-ms: 30000                     # 熔断持续 30 秒
 
+  # ====== 流式配置 ======
   stream:
-    message-chunk-size: 1
+    message-chunk-size: 1                       # 流式消息合并块大小
 
+  # ====== Chat 模型组 ======
   chat:
-    default-model: qwen-plus
-    deep-thinking-model: qwen3-max
+    default-model: qwen-plus                    # 默认使用的模型
+    deep-thinking-model: qwen3-max              # 深度思考模型
     candidates:
-      - id: qwen-plus
-        provider: bailian
+      - id: qwen-plus                           # 唯一标识
+        provider: bailian                       # 关联供应商
         model: qwen-plus-latest
-        priority: 1
+        priority: 1                             # 优先级最高# 支持深度思考
       - id: qwen3-local
         provider: ollama
         model: qwen3:8b-fp16
@@ -153,7 +156,7 @@ ai:
       - id: qwen3-max
         provider: bailian
         model: qwen3-max
-        supports-thinking: true
+        supports-thinking: true                 # 支持深度思考
         priority: 3
       - id: glm-4.7
         provider: siliconflow
@@ -165,13 +168,14 @@ ai:
         model: gpt-5.4
         priority: 5
 
+  # ====== Embedding 模型组 ======
   embedding:
     default-model: qwen-emb-8b
     candidates:
       - id: qwen-emb-8b
         provider: siliconflow
         model: Qwen/Qwen3-Embedding-8B
-        dimension: ${rag.default.dimension}
+        dimension: ${rag.default.dimension}   # 向量维度
         priority: 1
       - id: qwen-emb-local
         provider: ollama
@@ -184,6 +188,7 @@ ai:
         dimension: ${rag.default.dimension}
         priority: 3
 
+  # ====== Rerank 模型组 ======
   rerank:
     default-model: qwen3-rerank
     candidates:

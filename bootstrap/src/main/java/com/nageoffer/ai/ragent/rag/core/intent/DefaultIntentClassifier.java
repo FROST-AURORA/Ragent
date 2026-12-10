@@ -83,8 +83,9 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
             return new IntentTreeData(List.of(), List.of(), Map.of());
         }
 
+        // 4. 展开树结构，获取所有节点（包含叶子节点）
         List<IntentNode> allNodes = flatten(roots);
-        List<IntentNode> leafNodes = allNodes.stream()
+        List<IntentNode> leafNodes = allNodes.stream() // 过滤出叶子节点（没有子节点）
                 .filter(IntentNode::isLeaf)
                 .collect(Collectors.toList());
         Map<String, IntentNode> id2Node = allNodes.stream()
@@ -108,9 +109,9 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
      * 意图树数据结构（临时对象，不持久化）
      */
     private record IntentTreeData(
-            List<IntentNode> allNodes,
-            List<IntentNode> leafNodes,
-            Map<String, IntentNode> id2Node
+            List<IntentNode> allNodes, // 所有意图节点（包含叶子节点）
+            List<IntentNode> leafNodes, // 叶子分类节点（没有子节点）
+            Map<String, IntentNode> id2Node // 节点ID到节点的映射
     ) {
     }
 

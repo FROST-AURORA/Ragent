@@ -64,8 +64,15 @@ public class RemoteFileFetcher {
         checkSizeLimit(maxBytes, headContentLength);
 
         try (HttpClientHelper.HttpFetchStream response = httpClientHelper.openStream(url, Map.of(), maxBytes)) {
-            String fileName = firstHasText(response.fileName(), headResponse == null ? null : headResponse.fileName(), "remote-file");
-            String contentType = firstHasText(response.contentType(), headResponse == null ? null : headResponse.contentType(), null);
+            // 文件名解析
+            String fileName = firstHasText(
+                    response.fileName(),
+                    headResponse == null ? null : headResponse.fileName(),
+                    "remote-file");
+            String contentType = firstHasText(
+                    response.contentType(),
+                    headResponse == null ? null : headResponse.contentType(),
+                    null);
             // 部分源站的 Content-Length/HEAD 响应并不可靠，固定长度上传会在字节数不一致时失败
             // 远程导入统一先落临时文件，以实际读取到的字节数作为上传大小
             return uploadViaTemp(bucketName, response.bodyStream(), fileName, contentType, maxBytes);

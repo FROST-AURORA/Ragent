@@ -37,6 +37,7 @@ public class ModelHealthStore {
 
     private final Map<String, ModelHealth> healthById = new ConcurrentHashMap<>();
 
+    // 在构建候选列表时就排除掉明确不可用的模型
     public boolean isUnavailable(String id) {
         ModelHealth health = healthById.get(id);
         if (health == null) {
@@ -82,6 +83,7 @@ public class ModelHealthStore {
         return allowed.get();
     }
 
+    // 标记模型调用成功，全部重置为初始值
     public void markSuccess(String id) {
         if (id == null) {
             return;
@@ -98,6 +100,7 @@ public class ModelHealthStore {
         });
     }
 
+    // 失败处理
     public void markFailure(String id) {
         if (id == null) {
             return;
@@ -107,6 +110,7 @@ public class ModelHealthStore {
             if (v == null) {
                 v = new ModelHealth();
             }
+            //HALF_OPEN 状态下失败。 探测请求失败了，说明供应商还没恢复。一票否决——直接重新 OPEN，设置新的 openUntil
             if (v.state == State.HALF_OPEN) {
                 v.state = State.OPEN;
                 v.openUntil = now + properties.getSelection().getOpenDurationMs();
@@ -125,10 +129,10 @@ public class ModelHealthStore {
     }
 
     private static class ModelHealth {
-        private int consecutiveFailures;
-        private long openUntil;
-        private boolean halfOpenInFlight;
-        private State state;
+        private int consecutiveFailures;       // 连续失败次数
+        private long openUntil;                // 熔断截止时间戳（毫秒）
+        private boolean halfOpenInFlight;      // 是否有探测请求在飞行中
+        private State state;                   // 当前状态
 
         private ModelHealth() {
             this.consecutiveFailures = 0;

@@ -62,6 +62,9 @@ public class DelegatingTransactionListener implements RocketMQLocalTransactionLi
         checkerMap.put(topic, checker);
     }
 
+    /**
+     * 执行本地事务
+     */
     @Override
     public RocketMQLocalTransactionState executeLocalTransaction(Message message, Object arg) {
         String txId = (String) message.getHeaders().get(HEADER_TX_ID);
@@ -79,6 +82,9 @@ public class DelegatingTransactionListener implements RocketMQLocalTransactionLi
         }
     }
 
+    /**
+     * 回查本地事务
+     */
     @Override
     public RocketMQLocalTransactionState checkLocalTransaction(Message message) {
         String topic = (String) message.getHeaders().get(HEADER_TOPIC);

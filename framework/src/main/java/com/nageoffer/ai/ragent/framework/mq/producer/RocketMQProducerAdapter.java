@@ -67,7 +67,6 @@ public class RocketMQProducerAdapter implements MessageQueueProducer {
                                   Consumer<Object> localTransaction) {
         keys = StrUtil.isEmpty(keys) ? UUID.randomUUID().toString() : keys;
         String txId = UUID.randomUUID().toString();
-
         transactionListener.registerLocalTransaction(txId, localTransaction);
 
         Message<MessageWrapper<Object>> message = MessageBuilder

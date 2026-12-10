@@ -51,17 +51,18 @@ public class RAGChatServiceImpl implements RAGChatService {
     public void streamChat(String question, String conversationId, Boolean deepThinking, SseEmitter emitter) {
         String actualConversationId = StrUtil.isBlank(conversationId) ? IdUtil.getSnowflakeNextIdStr() : conversationId;
         String taskId = IdUtil.getSnowflakeNextIdStr();
+        // 构建一个流式回调处理器，把后面模型/管道的流式输出事件转发给前端的 SSE 连接
         StreamCallback callback = callbackFactory.createChatEventHandler(emitter, actualConversationId, taskId);
 
         chatQueueLimiter.enqueue(question, actualConversationId, emitter,
                 () -> traceRunner.run(question, actualConversationId, taskId, callback, traceAware -> {
                     StreamChatContext ctx = StreamChatContext.builder()
-                            .question(question)
-                            .conversationId(actualConversationId)
-                            .taskId(taskId)
-                            .deepThinking(Boolean.TRUE.equals(deepThinking))
-                            .userId(UserContext.getUserId())
-                            .callback(traceAware)
+                            .question(question)                              // 问题
+                            .conversationId(actualConversationId)            // 对话 ID
+                            .taskId(taskId)                                  // 任务 ID
+                            .deepThinking(Boolean.TRUE.equals(deepThinking)) // 是否开启深度思考
+                            .userId(UserContext.getUserId())                 // 用户 ID
+                            .callback(traceAware)                            // 回调
                             .build();
                     chatPipeline.execute(ctx);
                 }));

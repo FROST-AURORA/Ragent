@@ -98,8 +98,8 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
 
     private void doCompressIfNeeded(String conversationId, String userId) {
         long startTime = System.currentTimeMillis();
-        int triggerTurns = memoryProperties.getSummaryStartTurns();
-        int maxTurns = memoryProperties.getHistoryKeepTurns();
+        int triggerTurns = memoryProperties.getSummaryStartTurns(); // 开始摘要的轮数阈值
+        int maxTurns = memoryProperties.getHistoryKeepTurns(); // 保留原文的最近轮数（user+assistant 视为一轮）
         if (maxTurns <= 0 || triggerTurns <= 0) {
             return;
         }
@@ -115,7 +115,9 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
                 return;
             }
 
+            // 检查是否有摘要
             ConversationSummaryDO latestSummary = conversationGroupService.findLatestSummary(conversationId, userId);
+            // 最近 maxTurns 轮的用户消息
             List<ConversationMessageDO> latestUserTurns = conversationGroupService.listLatestUserOnlyMessages(
                     conversationId,
                     userId,
@@ -130,10 +132,12 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
             }
 
             String afterId = resolveSummaryStartId(conversationId, userId, latestSummary);
+            // 已经有摘要（afterId != null），并且上次摘要的进度已经追平甚至超过了 cutoffId（afterId >= cutoffId）
             if (afterId != null && Long.parseLong(afterId) >= Long.parseLong(cutoffId)) {
                 return;
             }
 
+            // 要摘要的消息范围（afterId 到 cutoffId）
             List<ConversationMessageDO> toSummarize = conversationGroupService.listMessagesBetweenIds(
                     conversationId,
                     userId,
@@ -144,6 +148,7 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
                 return;
             }
 
+            // 取尾部消息ID
             String lastMessageId = resolveLastMessageId(toSummarize);
             if (StrUtil.isBlank(lastMessageId)) {
                 return;
@@ -168,7 +173,14 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
         }
     }
 
+    /**
+     * 生成对话摘要
+     * @param messages 要摘要的消息列表
+     * @param existingSummary 历史摘要（可能为空）
+     * @return 生成的摘要（可能为空）
+     */
     private String summarizeMessages(List<ConversationMessageDO> messages, String existingSummary) {
+        // 转换成大模型能识别的对话消息
         List<ChatMessage> histories = toHistoryMessages(messages);
         if (CollUtil.isEmpty(histories)) {
             return existingSummary;
@@ -176,6 +188,7 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
 
         int summaryMaxChars = memoryProperties.getSummaryMaxChars();
         List<ChatMessage> summaryMessages = new ArrayList<>();
+        // 加载并渲染"对话摘要"提示词模板
         String summaryPrompt = promptTemplateLoader.render(
                 CONVERSATION_SUMMARY_PROMPT_PATH,
                 Map.of("summary_max_chars", String.valueOf(summaryMaxChars))

@@ -51,6 +51,8 @@ public class ChunkEmbeddingService {
         List<String> texts = chunks.stream()
                 .map(c -> c.getContent() == null ? "" : c.getContent())
                 .toList();
+
+        //用户传了具体的 embeddingModel，就用指定的模型去生成向量
         List<List<Float>> vectors = StringUtils.hasText(embeddingModel)
                 ? embeddingService.embedBatch(texts, embeddingModel)
                 : embeddingService.embedBatch(texts);

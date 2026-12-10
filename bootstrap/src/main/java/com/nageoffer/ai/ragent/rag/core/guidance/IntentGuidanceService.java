@@ -57,6 +57,7 @@ public class IntentGuidanceService {
             return GuidanceDecision.none();
         }
 
+        // 查找歧义组
         AmbiguityGroup group = findAmbiguityGroup(question, subIntents);
         if (group == null || CollUtil.isEmpty(group.ranked())) {
             return GuidanceDecision.none();
@@ -71,6 +72,7 @@ public class IntentGuidanceService {
             return null;
         }
 
+        // 保留分数达标的意图节点
         List<NodeScore> candidates = filterCandidates(subIntents.get(0).nodeScores());
         if (candidates.size() < 2) {
             return null;
@@ -92,10 +94,12 @@ public class IntentGuidanceService {
             return null;
         }
 
+        // 快速排除意图明确的情况
         if (shouldSkipGuidance(question, ranked)) {
             return null;
         }
 
+        // 确认是否存在歧义
         if (!confirmAmbiguity(question, ranked)) {
             return null;
         }
@@ -199,12 +203,17 @@ public class IntentGuidanceService {
         return aliases;
     }
 
+    /*
+     * 递归查找节点所属的系统分类节点（如果有）
+     * @param node 要查找的节点
+     * @return 系统分类节点的ID（如果有），否则返回空字符串
+     */
     private String resolveSystemNodeId(IntentNode node) {
         if (node == null) {
             return "";
         }
         IntentNode current = node;
-        IntentNode parent = fetchParent(current);
+        IntentNode parent = fetchParent(current); // 获取当前节点的父节点
         for (; ; ) {
             IntentLevel level = current.getLevel();
             if (level == IntentLevel.CATEGORY && (parent == null || parent.getLevel() == IntentLevel.DOMAIN)) {

@@ -42,12 +42,17 @@ public class ModelSelector {
     private final AIModelProperties properties;
     private final ModelHealthStore healthStore;
 
+    /**
+     * 选择聊天模型候选列表
+     * @param deepThinking 是否需要深度思考模型
+     * @return
+     */
     public List<ModelTarget> selectChatCandidates(boolean deepThinking) {
         AIModelProperties.ModelGroup group = properties.getChat();
         if (group == null) {
             return List.of();
         }
-
+        // 优先选择深度思考模型
         String firstChoiceModelId = resolveFirstChoiceModel(group, deepThinking);
         return selectCandidates(group, firstChoiceModelId, deepThinking);
     }
@@ -98,10 +103,11 @@ public class ModelSelector {
                 .filter(c -> c != null && !Boolean.FALSE.equals(c.getEnabled()))
                 .filter(c -> !deepThinking || Boolean.TRUE.equals(c.getSupportsThinking()))
                 .sorted(Comparator
+                        // Comparator.comparing 默认升序排列，布尔值的排序是 false 在前、`true` 在后
                         .comparing((AIModelProperties.ModelCandidate c) ->
                                 !Objects.equals(resolveId(c), firstChoiceModelId))
                         .thenComparing(AIModelProperties.ModelCandidate::getPriority,
-                                Comparator.nullsLast(Integer::compareTo))
+                                Comparator.nullsLast(Integer::compareTo)) //数字按升序比较，`null` 放最后
                         .thenComparing(AIModelProperties.ModelCandidate::getId,
                                 Comparator.nullsLast(String::compareTo)))
                 .collect(Collectors.toList());
@@ -113,6 +119,7 @@ public class ModelSelector {
         return enabled;
     }
 
+    // 构建可用模型目标列表
     private List<ModelTarget> buildAvailableTargets(List<AIModelProperties.ModelCandidate> candidates) {
         Map<String, AIModelProperties.ProviderConfig> providers = properties.getProviders();
 
@@ -125,10 +132,12 @@ public class ModelSelector {
     private ModelTarget buildModelTarget(AIModelProperties.ModelCandidate candidate, Map<String, AIModelProperties.ProviderConfig> providers) {
         String modelId = resolveId(candidate);
 
+        // 检查熔断状态
         if (healthStore.isUnavailable(modelId)) {
             return null;
         }
 
+        // 验证 provider 配置
         AIModelProperties.ProviderConfig provider = providers.get(candidate.getProvider());
         if (provider == null && !ModelProvider.NOOP.matches(candidate.getProvider())) {
             log.warn("Provider配置缺失: provider={}, modelId={}", candidate.getProvider(), modelId);

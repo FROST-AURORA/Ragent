@@ -123,6 +123,7 @@ public class StreamChatEventHandler implements StreamCallback {
         return new CompletionPayload(String.valueOf(messageId), title);
     }
 
+    // 累计答案，并通过 emitter 发给浏览器
     @Override
     public void onContent(String chunk) {
         if (taskManager.isCancelled(taskId)) {
@@ -153,6 +154,7 @@ public class StreamChatEventHandler implements StreamCallback {
         sendChunked(TYPE_THINK, chunk);
     }
 
+    // 保存回答、发送完成事件、关闭 SSE
     @Override
     public void onComplete() {
         if (taskManager.isCancelled(taskId)) {

@@ -106,7 +106,7 @@ public class RoutingLLMService implements LLMService {
             throw new RemoteException(STREAM_NO_PROVIDER_MESSAGE);
         }
 
-        String label = ModelCapability.CHAT.getDisplayName();
+        String label = ModelCapability.CHAT.getDisplayName(); // 流式请求标签
         Throwable lastError = null;
 
         for (ModelTarget target : targets) {
@@ -117,7 +117,7 @@ public class RoutingLLMService implements LLMService {
             if (!healthStore.allowCall(target.id())) {
                 continue;
             }
-
+            // 向路由报告首包结果
             ProbeStreamBridge bridge = new ProbeStreamBridge(callback);
 
             StreamCancellationHandle handle;

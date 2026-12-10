@@ -128,11 +128,21 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(kbId);
         Assert.notNull(kbDO, () -> new ClientException("知识库不存在"));
 
+        // 1. 来源类型解析：必须显式指定，空值或非法值直接抛异常
         SourceType sourceType = SourceType.normalize(requestParam.getSourceType());
+
+        // 2. 校验来源参数和定时同步配置
         validateSourceAndSchedule(sourceType, requestParam);
-        StoredFileDTO stored = resolveStoredFile(kbDO.getCollectionName(), sourceType, requestParam.getSourceLocation(), file);
+
+        // 3. 上传文件到对象存储
+        StoredFileDTO stored = resolveStoredFile(
+                kbDO.getCollectionName(), sourceType,
+                requestParam.getSourceLocation(), file);
+
+        // 4. 解析处理模式和分块策略
         ProcessModeConfig modeConfig = resolveProcessModeConfig(requestParam);
 
+        // 5. 构建文档记录并入库
         KnowledgeDocumentDO documentDO = KnowledgeDocumentDO.builder()
                 .kbId(kbId)
                 .docName(stored.getOriginalFilename())
@@ -141,7 +151,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .fileUrl(stored.getUrl())
                 .fileType(stored.getDetectedType())
                 .fileSize(stored.getSize())
-                .status(DocumentStatus.PENDING.getCode())
+                .status(DocumentStatus.PENDING.getCode()) // 初始状态为待处理 pending
                 .sourceType(sourceType.getValue())
                 .sourceLocation(SourceType.URL == sourceType ? StrUtil.trimToNull(requestParam.getSourceLocation()) : null)
                 .scheduleEnabled(isScheduleEnabled(sourceType, requestParam) ? 1 : 0)
@@ -216,10 +226,10 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         chunkLogMapper.insert(chunkLog);
 
         long totalStartTime = System.currentTimeMillis();
-        long extractDuration = 0;
-        long chunkDuration = 0;
-        long embedDuration = 0;
-        long persistDuration = 0;
+        long extractDuration = 0; // 提取文档内容耗时
+        long chunkDuration = 0; // 分块耗时
+        long embedDuration = 0; // 嵌入 API 耗时
+        long persistDuration = 0; // DB 持久化耗时
 
         try {
             List<VectorChunk> chunkResults;
@@ -237,10 +247,14 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
             long persistStart = System.currentTimeMillis();
             String collectionName = resolveCollectionName(documentDO.getKbId());
-            int savedCount = persistChunksAndVectorsAtomically(collectionName, docId, chunkResults);
-            persistDuration = System.currentTimeMillis() - persistStart;
 
-            long totalDuration = System.currentTimeMillis() - totalStartTime;
+            // 计算分块数量，原子性写入设计，确保分块数量与 DB 中的记录一致
+            int savedCount = persistChunksAndVectorsAtomically(collectionName, docId, chunkResults);
+
+            persistDuration = System.currentTimeMillis() - persistStart; // 计算持久化耗时
+            long totalDuration = System.currentTimeMillis() - totalStartTime; // 计算总耗时
+
+            // 更新分块日志
             updateChunkLog(chunkLog.getId(), DocumentStatus.SUCCESS.getCode(), savedCount,
                     extractDuration, chunkDuration, embedDuration, persistDuration, totalDuration, null);
         } catch (Exception e) {
@@ -263,17 +277,17 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 })
                 .toList();
         transactionOperations.executeWithoutResult(status -> {
-            knowledgeChunkService.deleteByDocId(docId);
-            knowledgeChunkService.batchCreate(docId, chunks);
-            vectorStoreService.deleteDocumentVectors(collectionName, docId);
-            vectorStoreService.indexDocumentChunks(collectionName, docId, chunkResults);
+            knowledgeChunkService.deleteByDocId(docId); // 1. DELETE 旧 chunks
+            knowledgeChunkService.batchCreate(docId, chunks); // 2. CREATE 新 chunks
+            vectorStoreService.deleteDocumentVectors(collectionName, docId); // 3. DELETE 旧 vectors
+            vectorStoreService.indexDocumentChunks(collectionName, docId, chunkResults); // 4. INSERT 新 vectors
             KnowledgeDocumentDO updateDocumentDO = KnowledgeDocumentDO.builder()
                     .id(docId)
                     .chunkCount(chunks.size())
                     .status(DocumentStatus.SUCCESS.getCode())
                     .updatedBy(UserContext.getUsername())
                     .build();
-            documentMapper.updateById(updateDocumentDO);
+            documentMapper.updateById(updateDocumentDO); // 5. UPDATE 文档状态
         });
         return chunks.size();
     }
@@ -302,23 +316,25 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
      */
     private ChunkProcessResult runChunkProcess(KnowledgeDocumentDO documentDO) {
         ChunkingMode chunkingMode = ChunkingMode.fromValue(documentDO.getChunkStrategy());
-        KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
-        String embeddingModel = kbDO.getEmbeddingModel();
-        ChunkingOptions config = buildChunkingOptions(chunkingMode, documentDO);
+        KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId()); // 获取知识库配置
+        String embeddingModel = kbDO.getEmbeddingModel(); // 从知识库配置获取默认嵌入模型标识
+        ChunkingOptions config = buildChunkingOptions(chunkingMode, documentDO); // 构建分块选项
 
         long extractStart = System.currentTimeMillis();
         try (InputStream is = fileStorageService.openStream(documentDO.getFileUrl())) {
             String text = parserSelector.select(ParserType.TIKA.getType()).extractText(is, documentDO.getDocName());
-            long extractDuration = System.currentTimeMillis() - extractStart;
+            long extractDuration = System.currentTimeMillis() - extractStart; // 计算提取耗时
 
             ChunkingStrategy chunkingStrategy = chunkingStrategyFactory.requireStrategy(chunkingMode);
             long chunkStart = System.currentTimeMillis();
+
+            // 根据分块策略分块文档，返回分块结果
             List<VectorChunk> chunks = chunkingStrategy.chunk(text, config);
-            long chunkDuration = System.currentTimeMillis() - chunkStart;
+            long chunkDuration = System.currentTimeMillis() - chunkStart; // 计算分块耗时
 
             long embedStart = System.currentTimeMillis();
             chunkEmbeddingService.embed(chunks, embeddingModel);
-            long embedDuration = System.currentTimeMillis() - embedStart;
+            long embedDuration = System.currentTimeMillis() - embedStart; // 计算嵌入耗时
 
             return new ChunkProcessResult(chunks, extractDuration, chunkDuration, embedDuration);
         } catch (Exception e) {
@@ -655,7 +671,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             documentDO.setEnabled(targetEnabled);
             documentDO.setUpdatedBy(UserContext.getUsername());
             documentMapper.updateById(documentDO);
-            scheduleService.syncScheduleIfExists(documentDO);
+            scheduleService.syncScheduleIfExists(documentDO); // 同步调度任务状态
             knowledgeChunkService.updateEnabledByDocId(docId, String.valueOf(kbDO.getId()), enabled);
 
             if (!enabled) {
@@ -770,6 +786,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         }
     }
 
+    //FILE 类型走 fileStorageService.upload 直传，URL 类型走 remoteFileFetcher.fetchAndStore 远程抓取
     private StoredFileDTO resolveStoredFile(String bucketName, SourceType sourceType, String sourceLocation, MultipartFile file) {
         if (SourceType.FILE == sourceType) {
             Assert.notNull(file, () -> new ClientException("上传文件不能为空"));
@@ -778,11 +795,13 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         return remoteFileFetcher.fetchAndStore(bucketName, sourceLocation);
     }
 
+    // 构建分块选项
     private ChunkingOptions buildChunkingOptions(ChunkingMode mode, KnowledgeDocumentDO documentDO) {
         Map<String, Object> config = parseChunkConfig(documentDO.getChunkConfig());
         return mode.createOptions(config);
     }
 
+    // 验证并归一化分块参数
     private String validateAndNormalizeChunkConfig(ChunkingMode mode, String chunkConfigJson) {
         if (!StringUtils.hasText(chunkConfigJson)) {
             return null;

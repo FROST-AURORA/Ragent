@@ -88,7 +88,7 @@ public class RetrievalEngine {
                             try {
                                 return buildSubQuestionContext(
                                         si,
-                                        resolveSubQuestionTopK(si, finalTopK)
+                                        resolveSubQuestionTopK(si, finalTopK) // 从意图节点中获取 topK
                                 );
                             } catch (Exception e) {
                                 log.error("子问题上下文构建失败，降级为空上下文，question：{}", si.subQuestion(), e);
@@ -146,9 +146,12 @@ public class RetrievalEngine {
     }
 
     private SubQuestionContext buildSubQuestionContext(SubQuestionIntent intent, int topK) {
+        // 筛选出RAG检索意图
         List<NodeScore> kbIntents = NodeScoreFilters.kb(intent.nodeScores());
+        // 筛选出MCP意图
         List<NodeScore> mcpIntents = NodeScoreFilters.mcp(intent.nodeScores());
 
+        // RAG检索结果
         KbResult kbResult = retrieveAndRerank(intent, kbIntents, topK);
 
         String mcpContext = CollUtil.isNotEmpty(mcpIntents)
@@ -165,7 +168,7 @@ public class RetrievalEngine {
         return NodeScoreFilters.kb(intent.nodeScores()).stream()
                 .map(NodeScore::getNode)
                 .filter(Objects::nonNull)
-                .map(IntentNode::getTopK)
+                .map(IntentNode::getTopK) // 读取知识库意图节点的 topK
                 .filter(Objects::nonNull)
                 .filter(topK -> topK > 0)
                 .max(Integer::compareTo)
@@ -221,6 +224,7 @@ public class RetrievalEngine {
             intentChunks.put(MULTI_CHANNEL_KEY, chunks);
         }
 
+        // 把已经检索到的知识库片段拼成一段文本
         String groupedContext = contextFormatter.formatKbContext(kbIntents, intentChunks, topK);
         return new KbResult(groupedContext, intentChunks);
     }
@@ -257,7 +261,7 @@ public class RetrievalEngine {
                 .map(CompletableFuture::join)
                 .filter(Objects::nonNull)
                 .collect(Collectors.groupingBy(
-                        ToolOutput::toolId,
+                        ToolOutput::toolId, // 按 toolId 分组存储结果列表
                         Collectors.mapping(ToolOutput::result, Collectors.toList())
                 ));
     }
@@ -274,6 +278,7 @@ public class RetrievalEngine {
         Tool tool = executor.getToolDefinition();
 
         String customParamPrompt = intentNode.getParamPromptTemplate();
+        // 调用参数提取器，从问题中提取参数
         Map<String, Object> params = mcpParameterExtractor.extractParameters(question, tool, customParamPrompt);
 
         return executor.execute(params != null ? params : new HashMap<>());

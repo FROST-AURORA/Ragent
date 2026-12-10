@@ -105,7 +105,7 @@ public class IntentDirectedSearchChannel implements SearchChannel {
                     context.getMainQuestion(),
                     kbIntents,
                     context.getTopK(),
-                    topKMultiplier
+                    topKMultiplier // TopK 倍数，在意图定向检索时「超额召回」候选片段，给后续的重排序留出筛选空间
             );
 
             long latency = System.currentTimeMillis() - startTime;

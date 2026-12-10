@@ -41,7 +41,7 @@ public final class StreamAsyncExecutor {
                                            Call call,
                                            StreamCallback callback,
                                            Consumer<AtomicBoolean> streamTask) {
-        AtomicBoolean cancelled = new AtomicBoolean(false);
+        AtomicBoolean cancelled = new AtomicBoolean(false); // 用于标记是否已取消
         try {
             CompletableFuture.runAsync(() -> streamTask.accept(cancelled), executor);
         } catch (RejectedExecutionException ex) {

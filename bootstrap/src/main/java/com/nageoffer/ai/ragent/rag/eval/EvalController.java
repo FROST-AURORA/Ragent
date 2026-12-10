@@ -65,8 +65,11 @@ public class EvalController {
     public Result<EvalResponse> chat(@RequestParam String question) {
         long start = System.currentTimeMillis();
 
+        // 得到要检索的问题
         RewriteResult rewriteResult = queryRewriteService.rewriteWithSplit(question, List.of());
+        // 得到包含子问题和命中意图的列表
         List<SubQuestionIntent> subIntents = intentResolver.resolve(rewriteResult);
+        // 调用检索
         RetrievalContext rc = retrievalEngine.retrieve(subIntents, searchProperties.getDefaultTopK());
 
         return Results.success(buildResponse(rc, subIntents, System.currentTimeMillis() - start));

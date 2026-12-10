@@ -69,6 +69,8 @@ public class ScheduleRefreshProcessor {
         }
         String scheduleId = lease.scheduleId();
         Date startTime = new Date();
+
+        // 1. 锁失效检测
         if (shouldAbortForLeaseLoss(lease, null, "任务启动")) {
             log.info("定时刷新任务启动时已失去锁，跳过执行: scheduleId={}, lockToken={}",
                     lease.scheduleId(), lease.lockToken());
@@ -77,6 +79,7 @@ public class ScheduleRefreshProcessor {
 
         ScheduleLockManager.ScheduleLockHeartbeat heartbeat;
         try {
+            // 2. 启动锁心跳任务
             heartbeat = lockManager.startHeartbeat(lease);
         } catch (Exception e) {
             log.error("定时刷新启动锁心跳失败，释放锁并终止执行: scheduleId={}, lockToken={}",
@@ -90,6 +93,7 @@ public class ScheduleRefreshProcessor {
         }
         RefreshRunState state = new RefreshRunState();
         try {
+            // 3.校验任务合法性
             KnowledgeDocumentScheduleDO schedule = scheduleMapper.selectById(scheduleId);
             if (schedule == null) {
                 return;
@@ -129,6 +133,7 @@ public class ScheduleRefreshProcessor {
                 return;
             }
 
+            // 4.每次执行一开始，都会先插一条 RUNNING 的 exec 记录
             KnowledgeDocumentScheduleExecDO exec = KnowledgeDocumentScheduleExecDO.builder()
                     .scheduleId(scheduleId)
                     .docId(state.document.getId())
@@ -273,6 +278,7 @@ public class ScheduleRefreshProcessor {
         }
     }
 
+    //
     private void disableIfOwnedOrMarkLeaseLost(ScheduleLockLease lease,
                                                RefreshRunState state,
                                                String reason,
@@ -323,15 +329,19 @@ public class ScheduleRefreshProcessor {
         }
     }
 
+    // 锁失效检测
     private boolean shouldAbortForLeaseLoss(ScheduleLockLease lease,
                                             ScheduleLockManager.ScheduleLockHeartbeat heartbeat,
                                             String stage) {
+
+        // 第一重检测：心跳是否已标记 lost
         if (heartbeat != null && heartbeat.isLost()) {
             log.warn("定时刷新锁已丢失，停止继续执行: scheduleId={}, stage={}, lockToken={}",
                     lease.scheduleId(), stage, lease.lockToken());
             return true;
         }
         try {
+            // 第二重检测：主动尝试续锁一次
             boolean renewed = lockManager.renew(lease);
             if (!renewed) {
                 log.warn("定时刷新锁续约失败，停止继续执行: scheduleId={}, stage={}, lockToken={}",
@@ -362,11 +372,11 @@ public class ScheduleRefreshProcessor {
     }
 
     private enum Phase {
-        INIT,
-        DOC_OCCUPIED,
-        CHUNK_STARTED,
-        CHUNK_COMPLETED,
-        FILE_SWITCHED
+        INIT, // 刚开始处理，正在校验任务、检查远程文件，尚未取得文档运行权
+        DOC_OCCUPIED, // 成功把文档状态改成 RUNNING，取得了这份文档的分块权，接下来可以上传新文件
+        CHUNK_STARTED, // 开始上传新文件的分块
+        CHUNK_COMPLETED, //	分块结束，重新查库确认文档状态是 SUCCESS。此时还没切换文档记录里的文件地址
+        FILE_SWITCHED // 切换文档记录里的文件地址，指向新文件
     }
 
     private static final class RefreshRunState {

@@ -69,17 +69,18 @@ public class McpClientAutoConfiguration {
 
         try {
             String mcpUrl = serverUrl.endsWith("/mcp") ? serverUrl : serverUrl + "/mcp";
+            // 构建 HTTP 运输层
             HttpClientStreamableHttpTransport transport =
                     HttpClientStreamableHttpTransport.builder(mcpUrl).build();
-
+            // 构建 MCP 客户端
             McpSyncClient client = McpClient.sync(transport)
                     .clientInfo(new Implementation("ragent-bootstrap", "1.0.0"))
                     .build();
-            client.initialize();
+            client.initialize(); // 先握手，确认协议和服务能力
             clients.add(client);
 
-            ListToolsResult result = client.listTools();
-            List<Tool> tools = result.tools();
+            ListToolsResult result = client.listTools(); // 结果封装对象
+            List<Tool> tools = result.tools(); // 提取工具清单及参数 schema
             if (CollUtil.isEmpty(tools)) {
                 log.info("MCP Server [{}] 未发现可用工具，跳过工具注册", serverName);
                 return;

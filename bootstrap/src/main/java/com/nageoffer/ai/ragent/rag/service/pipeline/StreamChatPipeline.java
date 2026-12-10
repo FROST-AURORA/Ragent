@@ -76,22 +76,27 @@ public class StreamChatPipeline {
      * 执行流式对话管道
      */
     public void execute(StreamChatContext ctx) {
-        loadMemory(ctx);
-        rewriteQuery(ctx);
-        resolveIntents(ctx);
+        loadMemory(ctx); // 加载记忆
+        rewriteQuery(ctx); // 改写拆分
+        resolveIntents(ctx); // 意图解析
 
+        // 检测多个意图之间是否存在歧义，如果有就反问用户
         if (handleGuidance(ctx)) {
             return;
         }
+        // 如果所有意图都是 SYSTEM 类型，跳过检索，直接用系统 Prompt 调 LLM 回答
         if (handleSystemOnly(ctx)) {
             return;
         }
 
+        // 多通道检索（KB + MCP）
         RetrievalContext retrievalCtx = retrieve(ctx);
+        // 如果知识库和工具都没有返回任何结果，直接告诉用户没找到
         if (handleEmptyRetrieval(ctx, retrievalCtx)) {
             return;
         }
 
+        // 把检索结果、工具数据、对话历史、系统 Prompt 拼成完整的消息列表，调大模型流式生成答案
         streamRagResponse(ctx, retrievalCtx);
     }
 
@@ -132,15 +137,18 @@ public class StreamChatPipeline {
 
     private boolean handleSystemOnly(StreamChatContext ctx) {
         List<SubQuestionIntent> subIntents = ctx.getSubIntents();
+        // 判断是否所有意图都是 SYSTEM 类型
         boolean allSystemOnly = subIntents.stream()
                 .allMatch(si -> intentResolver.isSystemOnly(si.nodeScores()));
         if (!allSystemOnly) {
             return false;
         }
-        String customPrompt = subIntents.stream()
-                .flatMap(si -> si.nodeScores().stream())
-                .map(ns -> ns.getNode().getPromptTemplate())
-                .filter(StrUtil::isNotBlank)
+
+        // 假如有两个子问题，第一个节点没配提示词，第二个配了，就会取第二个。两个都配时取第一个，顺序由 subIntents 决定
+        String customPrompt = subIntents.stream() // 遍历每个子问题
+                .flatMap(si -> si.nodeScores().stream()) // 遍历每个子问题的意图节点
+                .map(ns -> ns.getNode().getPromptTemplate()) // 提取每个意图节点的提示词
+                .filter(StrUtil::isNotBlank) // 过滤出有提示词的节点
                 .findFirst()
                 .orElse(null);
         StreamCancellationHandle handle = streamSystemResponse(
@@ -167,15 +175,16 @@ public class StreamChatPipeline {
         return true;
     }
 
+    // Prompt 组装与流式生成
     private void streamRagResponse(StreamChatContext ctx, RetrievalContext retrievalCtx) {
         // 聚合所有意图用于 prompt 规划
         IntentGroup mergedGroup = intentResolver.mergeIntentGroup(ctx.getSubIntents());
 
         StreamCancellationHandle handle = streamLLMResponse(
-                ctx.getRewriteResult(),
-                retrievalCtx,
-                mergedGroup,
-                ctx.getHistory(),
+                ctx.getRewriteResult(), // 重写后的原始问题
+                retrievalCtx, // 检索上下文
+                mergedGroup, // 聚合后的意图组
+                ctx.getHistory(), // 对话历史
                 ctx.isDeepThinking(),
                 ctx.getCallback()
         );
@@ -210,11 +219,11 @@ public class StreamChatPipeline {
                                                        boolean deepThinking, StreamCallback callback) {
         PromptContext promptContext = PromptContext.builder()
                 .question(rewriteResult.rewrittenQuestion())
-                .mcpContext(ctx.getMcpContext())
-                .kbContext(ctx.getKbContext())
-                .mcpIntents(intentGroup.mcpIntents())
-                .kbIntents(intentGroup.kbIntents())
-                .intentChunks(ctx.getIntentChunks())
+                .mcpContext(ctx.getMcpContext()) // MCP 上调回的上下文文本
+                .kbContext(ctx.getKbContext()) // 知识库检索返回的上下文文本
+                .mcpIntents(intentGroup.mcpIntents()) // MCP 通道命中的意图及其得分列表
+                .kbIntents(intentGroup.kbIntents()) // 知识库通道命中的意图及其得分列表
+                .intentChunks(ctx.getIntentChunks()) // 每个意图检索到的文档详情
                 .build();
 
         List<ChatMessage> messages = promptBuilder.buildStructuredMessages(

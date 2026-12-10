@@ -46,11 +46,11 @@ public class StreamChatContext {
     // ==================== 管道中填充的中间状态 ====================
 
     @Setter
-    private List<ChatMessage> history;
+    private List<ChatMessage> history; // 会话记忆服务返回的历史消息
 
     @Setter
-    private RewriteResult rewriteResult;
+    private RewriteResult rewriteResult; // 存改写后的完整问题 + 拆分出的子问题列表
 
     @Setter
-    private List<SubQuestionIntent> subIntents;
+    private List<SubQuestionIntent> subIntents; // 存每个子问题及其匹配到的意图节点和分数
 }
